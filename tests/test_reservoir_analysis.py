@@ -10,7 +10,11 @@ from src.core.reservoir.analysis import (
     calculate_wellbore_storage,
     semilog_regression,
 )
-from src.core.reservoir.regimes import detect_iarf_regime, detect_storage_regime
+from src.core.reservoir.regimes import (
+    detect_frt_regime,
+    detect_iarf_regime,
+    detect_storage_regime,
+)
 
 
 def test_semilog_regression_synthetic():
@@ -60,9 +64,9 @@ def test_calculate_wellbore_storage():
 
 
 def test_detect_iarf_regime():
-    """Valida a detecção do patamar horizontal de IARF na derivada de Bourdet."""
+    """Valida a detecção do patamar horizontal de IARF/FRT na derivada de Bourdet."""
     t_arr = np.geomspace(0.01, 48.0, 100)
-    # Derivada começa subindo (estocagem), estabiliza em 0.036 (IARF) entre 3h e 24h, depois cai
+    # Derivada começa subindo (estocagem), estabiliza em 0.036 (FRT) entre 3h e 24h, depois cai
     bourdet = np.full_like(t_arr, 0.036)
     # Simula não-patamar antes de 3h e depois de 30h
     bourdet[t_arr < 3.0] = 0.2 * np.exp(-((np.log10(t_arr[t_arr < 3.0]) + 1) ** 2))
@@ -71,9 +75,26 @@ def test_detect_iarf_regime():
     regime = detect_iarf_regime(t_arr, bourdet, rel_tol=0.08)
 
     assert regime.detected
+    assert regime.regime_name == "FRT"
     assert regime.t_start <= 4.0
     assert regime.t_end >= 20.0
     assert math.isclose(regime.plateau_value, 0.036, rel_tol=0.05)
+
+
+def test_detect_frt_regime_and_manual_window():
+    """Valida a detecção com a nova nomenclatura FRT e a regressão com janela manual."""
+    t_arr = np.geomspace(0.1, 50.0, 60)
+    bourdet = np.full_like(t_arr, 0.04)
+    regime = detect_frt_regime(t_arr, bourdet)
+    assert regime.detected
+    assert regime.regime_name == "FRT"
+
+    # Simula regressão semilog com janela manual restrita [5.0, 15.0]
+    dp_u = 0.09 * np.log10(t_arr) + 0.65
+    res_manual = semilog_regression(t_arr, dp_u, t_start=5.0, t_end=15.0)
+    assert res_manual.t_min >= 4.9
+    assert res_manual.t_max <= 15.1
+    assert math.isclose(res_manual.slope_mu, 0.09, rel_tol=1e-4)
 
 
 def test_detect_storage_regime():

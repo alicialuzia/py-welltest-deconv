@@ -3,7 +3,7 @@
 Identifica os regimes característicos na curva diagnóstica log-log de Bourdet:
 - Efeito de Estocagem de Poço (Wellbore Storage) - Inclinação 1:1
 - Período de Transição
-- Escoamento Radial Infinito (IARF - Infinite Acting Radial Flow) - Patamar Horizontal
+- Fluxo Radial Transiente (FRT / IARF - Infinite Acting Radial Flow) - Patamar Horizontal
 """
 
 from dataclasses import dataclass
@@ -20,18 +20,18 @@ class RegimeDetectionResult:
     detected: bool
     t_start: float
     t_end: float
-    plateau_value: float  # Relevante para IARF
+    plateau_value: float  # Relevante para FRT / IARF
 
 
-def detect_iarf_regime(
+def detect_frt_regime(
     t: npt.NDArray[np.float64],
     bourdet: npt.NDArray[np.float64],
     rel_tol: float = 0.08,
     min_points: int = 5,
 ) -> RegimeDetectionResult:
-    r"""Identifica o patamar horizontal de IARF onde a derivada de Bourdet é aproximadamente constante.
+    r"""Identifica o patamar horizontal do FRT onde a derivada de Bourdet é aproximadamente constante.
 
-    No regime de escoamento radial infinito, a derivada logarítmica $\Delta p_{u,\text{Bourdet}}'$
+    No regime de Fluxo Radial Transiente (FRT / IARF), a derivada logarítmica $\Delta p_{u,\text{Bourdet}}'$
     apresenta inclinação nula:
     .. math::
         \frac{d(\Delta p_{\text{Bourdet}}')}{d\ln(t)} \approx 0
@@ -50,7 +50,7 @@ def detect_iarf_regime(
     n = len(t_arr)
 
     if n < min_points:
-        return RegimeDetectionResult("IARF", False, 0.0, 0.0, 0.0)
+        return RegimeDetectionResult("FRT", False, 0.0, 0.0, 0.0)
 
     # Janela deslizante para encontrar o trecho mais estável
     best_start = 0
@@ -75,7 +75,7 @@ def detect_iarf_regime(
 
     if best_len >= min_points:
         return RegimeDetectionResult(
-            regime_name="IARF",
+            regime_name="FRT",
             detected=True,
             t_start=float(t_arr[best_start]),
             t_end=float(t_arr[best_start + best_len - 1]),
@@ -88,12 +88,16 @@ def detect_iarf_regime(
     mid_med = float(np.median(b_arr[mid_start:mid_end]))
 
     return RegimeDetectionResult(
-        regime_name="IARF",
+        regime_name="FRT",
         detected=True,
         t_start=float(t_arr[mid_start]),
         t_end=float(t_arr[mid_end]),
         plateau_value=mid_med,
     )
+
+
+# Alias para compatibilidade com nomenclatura internacional da SPE (IARF)
+detect_iarf_regime = detect_frt_regime
 
 
 def detect_storage_regime(

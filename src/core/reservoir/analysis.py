@@ -30,7 +30,7 @@ class ReservoirProperties:
 
 @dataclass(frozen=True)
 class SemilogRegressionResult:
-    """Resultado da regressão linear da reta semilog de IARF."""
+    """Resultado da regressão linear da reta semilog de FRT (Fluxo Radial Transiente / IARF)."""
 
     slope_mu: float  # Inclinação m_u = d(dp_u) / d(log10(t))
     intercept_b: float  # Intercepto b
@@ -46,7 +46,7 @@ def semilog_regression(
     t_start: float | None = None,
     t_end: float | None = None,
 ) -> SemilogRegressionResult:
-    r"""Executa a regressão linear de $\Delta p_u$ versus $\log_{10}(t)$ no intervalo especificado.
+    r"""Executa a regressão linear de $\Delta p_u$ versus $\log_{10}(t)$ no intervalo especificado de FRT.
 
     .. math::
         \Delta p_u(t) = m_u \cdot \log_{10}(t) + b
@@ -55,8 +55,8 @@ def semilog_regression(
     Args:
         t: Array de tempos estritamente positivos.
         dp_u: Array de valores de pressão unitária deconvolvida.
-        t_start: Tempo inicial do intervalo de IARF (se None, usa o início do array).
-        t_end: Tempo final do intervalo de IARF (se None, usa o fim do array).
+        t_start: Tempo inicial do intervalo de FRT (se None, usa o início do array).
+        t_end: Tempo final do intervalo de FRT (se None, usa o fim do array).
 
     Returns:
         Instância de `SemilogRegressionResult`.

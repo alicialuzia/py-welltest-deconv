@@ -22,7 +22,10 @@ from src.core.reservoir.analysis import (
     calculate_wellbore_storage,
     semilog_regression,
 )
-from src.core.reservoir.regimes import detect_iarf_regime, detect_storage_regime
+from src.core.reservoir.regimes import (
+    detect_frt_regime,
+    detect_storage_regime,
+)
 from src.io.demo_loader import load_reference_cenario_c
 from src.io.models import WellTestInputDataset
 
@@ -188,9 +191,8 @@ st.session_state["test_data"] = edited_df
 # ==============================================================================
 error_msg = None
 result = None
-regime_iarf = None
+regime_frt_auto = None
 regime_storage = None
-res_params = None
 c_storage = None
 
 try:
@@ -221,22 +223,8 @@ try:
     )
 
     # Identificação automática de regimes
-    regime_iarf = detect_iarf_regime(result.t, result.bourdet_derivative)
+    regime_frt_auto = detect_frt_regime(result.t, result.bourdet_derivative)
     regime_storage = detect_storage_regime(result.t, result.dp_u, result.bourdet_derivative)
-
-    # Regressão semilog no regime de IARF detectado
-    semilog_res = semilog_regression(
-        result.t,
-        result.dp_u,
-        t_start=regime_iarf.t_start if regime_iarf.detected else None,
-        t_end=regime_iarf.t_end if regime_iarf.detected else None,
-    )
-
-    res_params = calculate_reservoir_parameters(
-        props,
-        slope_mu=semilog_res.slope_mu,
-        dpu_1h=semilog_res.dpu_1h,
-    )
 
     if regime_storage.detected:
         c_storage = calculate_wellbore_storage(
@@ -255,18 +243,129 @@ except Exception as e:
 # ==============================================================================
 if error_msg:
     st.error(f"Erro na validação ou cálculo dos dados: {error_msg}")
-elif result is not None and res_params is not None:
+elif result is not None and regime_frt_auto is not None:
     st.divider()
 
-    # Cards de Resumo das Propriedades do Reservatório
     st.subheader("📊 Resultados da Interpretação PTA")
 
+    # ==========================================================================
+    # PAINEL DE CONTROLE DO REGIME DE FLUXO RADIAL TRANSIENTE (FRT)
+    # ==========================================================================
+    with st.container(border=True):
+        st.markdown("##### 🎯 Controle do Regime de Fluxo Radial Transiente (FRT)")
+
+        c_mode, c_vals = st.columns([1.3, 2.7])
+        with c_mode:
+            frt_mode = st.radio(
+                "Origem do Intervalo FRT:",
+                options=["🤖 Sugestão Automática", "✏️ Ajuste Manual"],
+                index=0,
+                key="frt_mode_choice",
+                horizontal=True,
+                help="Alterne entre a detecção algorítmica do patamar de Bourdet e a seleção manual personalizada dos limites de tempo.",
+            )
+
+        auto_t_start = round(float(regime_frt_auto.t_start), 4) if regime_frt_auto.detected else float(result.t[0])
+        auto_t_end = round(float(regime_frt_auto.t_end), 4) if regime_frt_auto.detected else float(result.t[-1])
+        min_time = float(result.t[0])
+        max_time = float(result.t[-1])
+
+        # Garante valores válidos no session_state
+        if "manual_frt_start_val" not in st.session_state:
+            st.session_state["manual_frt_start_val"] = auto_t_start
+        if "manual_frt_end_val" not in st.session_state:
+            st.session_state["manual_frt_end_val"] = auto_t_end
+
+        def reset_frt_bounds():
+            st.session_state["manual_frt_start_val"] = auto_t_start
+            st.session_state["manual_frt_end_val"] = auto_t_end
+
+        with c_vals:
+            if frt_mode == "🤖 Sugestão Automática":
+                active_t_start = auto_t_start
+                active_t_end = auto_t_end
+                active_plateau = regime_frt_auto.plateau_value
+                st.info(
+                    f"**Patamar Automático Detectado:** t = **{active_t_start:.4f} h** a **{active_t_end:.4f} h** "
+                    f"| Derivada Bourdet: **{active_plateau:.5f} psi/(stb/d)**",
+                    icon="🎯",
+                )
+            else:
+                col_inp1, col_inp2, col_btn = st.columns([1.2, 1.2, 1.1])
+                with col_inp1:
+                    m_start = st.number_input(
+                        "Início do FRT (h)",
+                        min_value=min_time,
+                        max_value=max_time,
+                        value=float(np.clip(st.session_state["manual_frt_start_val"], min_time, max_time)),
+                        step=0.5,
+                        format="%.4f",
+                        key="manual_frt_start_input",
+                    )
+                    st.session_state["manual_frt_start_val"] = m_start
+
+                with col_inp2:
+                    m_end = st.number_input(
+                        "Fim do FRT (h)",
+                        min_value=min_time,
+                        max_value=max_time,
+                        value=float(np.clip(st.session_state["manual_frt_end_val"], min_time, max_time)),
+                        step=0.5,
+                        format="%.4f",
+                        key="manual_frt_end_input",
+                    )
+                    st.session_state["manual_frt_end_val"] = m_end
+
+                with col_btn:
+                    st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+                    st.button(
+                        "🔄 Restaurar Auto",
+                        on_click=reset_frt_bounds,
+                        use_container_width=True,
+                        help="Restaura os limites temporais para o patamar sugerido automaticamente",
+                    )
+
+                if m_start >= m_end:
+                    st.warning("⚠️ O tempo inicial do FRT deve ser menor que o tempo final. Usando patamar sugerido automaticamente.")
+                    active_t_start = auto_t_start
+                    active_t_end = auto_t_end
+                    active_plateau = regime_frt_auto.plateau_value
+                else:
+                    active_t_start = float(m_start)
+                    active_t_end = float(m_end)
+                    mask_frt = (result.t >= active_t_start) & (result.t <= active_t_end)
+                    if np.count_nonzero(mask_frt) >= 2:
+                        active_plateau = float(np.median(result.bourdet_derivative[mask_frt]))
+                    else:
+                        active_plateau = regime_frt_auto.plateau_value
+
+        points_count = int(np.count_nonzero((result.t >= active_t_start) & (result.t <= active_t_end)))
+        st.caption(
+            f"📍 **FRT Ativo:** Janela de **{active_t_start:.4f} h** a **{active_t_end:.4f} h** "
+            f"({points_count} pontos analisados) | Patamar Bourdet: **{active_plateau:.5f} psi/(stb/d)**"
+        )
+
+    # Regressão semilog e cálculo de propriedades com base no FRT ativo
+    semilog_res = semilog_regression(
+        result.t,
+        result.dp_u,
+        t_start=active_t_start,
+        t_end=active_t_end,
+    )
+
+    res_params = calculate_reservoir_parameters(
+        props,
+        slope_mu=semilog_res.slope_mu,
+        dpu_1h=semilog_res.dpu_1h,
+    )
+
+    # Cards de Resumo das Propriedades do Reservatório
     m_col1, m_col2, m_col3, m_col4, m_col5 = st.columns(5)
     with m_col1:
         st.metric(
             label="Permeabilidade (k)",
             value=f"{res_params['k_md']:.2f} md",
-            help="Calculada a partir da inclinação semilog unitária m_u na faixa de escoamento radial infinito (IARF).",
+            help="Calculada a partir da inclinação semilog unitária m_u na reta de Fluxo Radial Transiente (FRT).",
         )
     with m_col2:
         st.metric(
@@ -284,19 +383,19 @@ elif result is not None and res_params is not None:
         st.metric(
             label="Inclinação Semilog (m_u)",
             value=f"{semilog_res.slope_mu:.4f}",
-            help="Inclinação da reta Delta p_u versus log10(t).",
+            help="Inclinação da reta Delta p_u versus log10(t) no intervalo de FRT.",
         )
     with m_col5:
         st.metric(
             label="Qualidade do Ajuste (R²)",
             value=f"{semilog_res.r_squared * 100:.2f}%",
-            help="Coeficiente de determinação da regressão linear de IARF.",
+            help="Coeficiente de determinação da regressão linear no FRT.",
         )
 
     # Abas com Gráficos Interativos Plotly
     tab_loglog, tab_semilog, tab_history, tab_table = st.tabs([
         "📈 Gráfico Diagnóstico Log-Log",
-        "📐 Análise Semilog de IARF",
+        "📐 Análise Semilog de FRT",
         "⏱️ Histórico de Pressão & Vazão",
         "📥 Tabela Completa & Download",
     ])
@@ -331,17 +430,16 @@ elif result is not None and res_params is not None:
             )
         )
 
-        # Destaque do patamar de IARF
-        if regime_iarf.detected:
-            fig_log.add_trace(
-                go.Scatter(
-                    x=[regime_iarf.t_start, regime_iarf.t_end],
-                    y=[regime_iarf.plateau_value, regime_iarf.plateau_value],
-                    mode="lines",
-                    name=f"Patamar IARF ({regime_iarf.plateau_value:.4f})",
-                    line=dict(color="#10b981", width=3, dash="dash"),
-                )
+        # Destaque do patamar de FRT
+        fig_log.add_trace(
+            go.Scatter(
+                x=[active_t_start, active_t_end],
+                y=[active_plateau, active_plateau],
+                mode="lines",
+                name=f"Patamar FRT ({active_plateau:.4f})",
+                line=dict(color="#10b981", width=3, dash="dash"),
             )
+        )
 
         fig_log.update_xaxes(
             type="log",
@@ -383,7 +481,7 @@ elif result is not None and res_params is not None:
             )
         )
 
-        # Reta de Regressão Linear no IARF
+        # Reta de Regressão Linear no FRT
         t_line = np.geomspace(semilog_res.t_min, semilog_res.t_max, 50)
         y_line = semilog_res.slope_mu * np.log10(t_line) + semilog_res.intercept_b
 
@@ -409,7 +507,7 @@ elif result is not None and res_params is not None:
             zerolinecolor="rgba(128, 128, 128, 0.2)",
         )
         fig_semi.update_layout(
-            title="Análise Semilog Especializada de IARF (Semi-Log Plot)",
+            title="Análise Semilog Especializada de FRT (Semi-Log Plot)",
             height=580,
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
