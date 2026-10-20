@@ -7,7 +7,7 @@ name = "py-welltest-deconv"
 version = "0.1.0"
 description = "Transformada Numérica de Laplace e Deconvolução para Análise de Testes de Poços (PTA)"
 readme = "README.md"
-authors = [{ name = "Alicia" }]
+authors = [{ name = "alicialuzia", email = "alicialuzia2000@gmail.com" }]
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26.0",

@@ -19,7 +19,7 @@
   - `chore:` Manutenção, dependências, scripts e configurações de ambiente.
 - **Regra Rígida de Autoria:**
   - **PROIBIDO incluir trailers de co-autoria** (`Co-authored-by:`) de ferramentas ou IAs (especialmente Antigravity).
-  - O autor deve permanecer exclusivamente **Alicia** (`alicia@users.noreply.github.com`).
+  - O autor deve permanecer exclusivamente **alicialuzia** (`alicialuzia2000@gmail.com`).
   - O repositório permanecerá local por enquanto, com posterior publicação no GitHub.
 
 ---

@@ -11,7 +11,7 @@ Esta skill define as regras inegociáveis de versionamento no Git para o projeto
 
 ## 1. Regra de Autoria (Sem Co-Autoria)
 
-- **Autor único:** Alicia (`alicia@users.noreply.github.com`).
+- **Autor único:** alicialuzia (`alicialuzia2000@gmail.com`).
 - **PROIBIÇÃO:** Em nenhuma hipótese deve ser inserido o trailer `Co-authored-by:` referente ao Antigravity, Google, Gemini ou qualquer assistente de IA.
 - A mensagem de commit deve ser limpa, contendo apenas o cabeçalho semântico e opcionalmente uma descrição objetiva do trabalho realizado.
 
