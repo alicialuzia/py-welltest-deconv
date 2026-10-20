@@ -15,7 +15,7 @@ class WellTestDataPoint(BaseModel):
     tempo_h: float = Field(..., gt=0.0, description="Tempo decorrido de teste em horas")
     p_wf_psi: float = Field(..., ge=0.0, description="Pressão de fundo de fluxo medida em psia")
     vazao_stb_d: float = Field(default=0.0, ge=0.0, description="Vazão de produção medida em stb/d")
-    delta_p_psi: float | None = Field(default=None, ge=0.0, description="Queda de pressão opcional")
+    delta_p_psi: float | None = Field(default=None, description="Queda de pressão opcional")
 
 
 class WellTestInputDataset(BaseModel):
@@ -90,14 +90,14 @@ class WellTestInputDataset(BaseModel):
             q_val = float(row[q_col]) if q_col and pd.notna(row[q_col]) else 0.0
 
             if dp_col and pd.notna(row[dp_col]):
-                dp_val = float(row[dp_col])
+                dp_val = max(0.0, float(row[dp_col]))
                 pwf_val = (p_initial - dp_val) if p_initial is not None else float(row.get(p_col, 0.0))
             elif p_col and pd.notna(row[p_col]):
                 pwf_val = float(row[p_col])
-                dp_val = (p_initial - pwf_val) if p_initial is not None else None
+                dp_val = max(0.0, p_initial - pwf_val) if p_initial is not None else 0.0
             else:
                 pwf_val = 0.0
-                dp_val = None
+                dp_val = 0.0
 
             points.append(
                 WellTestDataPoint(

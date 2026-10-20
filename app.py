@@ -71,8 +71,15 @@ def get_default_df() -> pd.DataFrame:
         })
 
 
-# Inicializa estado da sessão com dados de referência
-if "test_data" not in st.session_state:
+# Inicializa estado da sessão com dados de referência (ou atualiza se houver resquício da escala 5000)
+if (
+    "test_data" not in st.session_state
+    or (
+        isinstance(st.session_state.get("test_data"), pd.DataFrame)
+        and "p_wf_psi" in st.session_state["test_data"].columns
+        and st.session_state["test_data"]["p_wf_psi"].max() > 4000.0
+    )
+):
     st.session_state["test_data"] = get_default_df()
 
 # ==============================================================================
@@ -163,13 +170,21 @@ res_params = None
 c_storage = None
 
 try:
+    pwf_raw = (
+        pd.to_numeric(edited_df["p_wf_psi"], errors="coerce").dropna().to_numpy()
+        if "p_wf_psi" in edited_df.columns
+        else np.array([])
+    )
+    max_pwf = float(np.max(pwf_raw)) if len(pwf_raw) > 0 else pi
+    effective_pi = max(pi, max_pwf)
+
     # Validação rigorosa dos dados via Pydantic
-    dataset = WellTestInputDataset.from_dataframe(edited_df, p_initial=pi)
+    dataset = WellTestInputDataset.from_dataframe(edited_df, p_initial=effective_pi)
     clean_df = dataset.to_dataframe()
 
     t_calc = clean_df["tempo_h"].to_numpy()
     pwf_calc = clean_df["p_wf_psi"].to_numpy()
-    dp_calc = pi - pwf_calc
+    dp_calc = np.maximum(0.0, effective_pi - pwf_calc)
     q_calc = clean_df["vazao_stb_d"].to_numpy()
 
     # Executa a deconvolução de Duhamel no espaço de Laplace

@@ -54,7 +54,7 @@ def load_reference_cenario_c(
 
     wb.close()
 
-    p_initial = 5000.0  # Pressão inicial de referência
+    p_initial = 3500.0  # Pressão inicial de referência (compatível com a planilha Cenário C)
     pwf_vals = [p_initial - dp for dp in delta_ps]
 
     df = pd.DataFrame({
