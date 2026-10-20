@@ -24,7 +24,8 @@
 
 ---
 
-## 2. Princípios de Engenharia & TDD com Gemini Flash
+## 2. Princípios de Engenharia, UX & TDD com Gemini Flash
+- **Entrada de Dados UI-First:** O sistema prioriza a inserção e edição direta de dados pela interface (via `st.data_editor` do Streamlit, permitindo entrada manual e cópia/cola da área de transferência). A planilha validada do `Cenário C` serve como conjunto inicial de dados / botão demo embutido.
 - **TDD Rigoroso:** Nenhum código de produção em `src/` deve ser escrito antes de seu respectivo teste unitário em `tests/`.
 - **Validação Imediata:** Sempre execute `pytest` após qualquer modificação em módulos matemáticos ou físicos.
 - **Alta Eficiência de Tokens:** Como o modelo ativo é o Gemini Flash, foque em respostas diretas, estruturação modular limpa e use as skills instaladas em `.agents/skills/` sob demanda.

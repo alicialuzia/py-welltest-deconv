@@ -8,8 +8,9 @@
 
 ---
 
-## 2. Padrões de Git e Versionamento
-- **Fluxo:** Manter local inicialmente; posterior subida para o GitHub.
+## 2. Padrões de Git, UX e Versionamento
+- **Entrada de Dados UI-First:** O sistema prioriza a inserção e edição direta de séries temporais pela interface (`st.data_editor`), permitindo entrada manual e cópia/cola direta da área de transferência. Os dados do Cenário C servem como conjunto inicial / demo embutido.
+- **Fluxo:** Repositório privado em `https://github.com/alicialuzia/py-welltest-deconv`.
 - **Branch Principal:** `main`.
 - **Padrão de Mensagens:** Commits Semânticos em **Português (pt-BR)**:
   - `feat: [descrição]` para novas funcionalidades.
@@ -18,7 +19,7 @@
   - `test: [descrição]` para inclusão ou ajuste de testes.
   - `refactor: [descrição]` para refatorações que não alteram comportamento.
   - `chore: [descrição]` para tarefas de manutenção, dependências e setup.
-- **Autoria:** **Sem qualquer inclusão de co-autoria** (ex: proibido adicionar trailers `Co-authored-by:` de IA/Antigravity).
+- **Autoria:** **Sem qualquer inclusão de co-autoria** (ex: proibido adicionar trailers `Co-authored-by:` de IA/Antigravity). Autor: `alicialuzia <alicialuzia2000@gmail.com>`.
 
 ---
 
@@ -31,7 +32,9 @@ ProjetoWEB/
 ├── requirements.txt            # Dependências fixadas
 ├── MASTER_PROMPT_PROJECT_SPECIFICATION.md
 ├── PROJECT_RULES.md            # Este arquivo de governança
-├── CLAUDE.md                   # Instruções para agentes autônomos
+├── AGENTS.md                   # Instruções para Antigravity (AGY) e Gemini Flash
+├── .agents/                    # Configurações e skills do AGY
+│   └── skills/
 ├── data/
 │   └── reference/              # Planilha de referência validada (Cenário C)
 ├── src/
@@ -50,9 +53,8 @@ ProjetoWEB/
 │   │       └── analysis.py     # Cálculo de k, S, C e regressão semilog
 │   └── io/
 │       ├── __init__.py
-│       ├── excel_loader.py     # Leitor de .xlsm / .xlsx com validação de formato
-│       ├── csv_loader.py       # Leitor de CSV com mapeamento flexível de colunas
-│       └── models.py           # Modelos de validação Pydantic
+│       ├── demo_loader.py      # Provedor do dataset demo de referência (Cenário C)
+│       └── models.py           # Modelos de validação Pydantic dos dados da tabela
 └── tests/
     ├── __init__.py
     ├── conftest.py             # Fixtures e dados de teste de ouro
