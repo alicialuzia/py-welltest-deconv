@@ -37,12 +37,34 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    .metric-card {
+    /* Estilização dos Cards de Métricas para responsividade e ausência de reticências (...) */
+    [data-testid="stMetric"] {
         background-color: #f8f9fa;
         border-radius: 8px;
-        padding: 15px;
-        border-left: 5px solid #0d6efd;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        padding: 12px 14px;
+        border-left: 4px solid #0d6efd;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+        min-height: 105px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+    [data-testid="stMetricLabel"] {
+        white-space: normal !important;
+        word-break: break-word !important;
+        font-weight: 600 !important;
+        font-size: 0.92rem !important;
+        color: #495057 !important;
+    }
+    [data-testid="stMetricValue"], [data-testid="stMetricValue"] > div {
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+        text-overflow: clip !important;
+        overflow: visible !important;
+        font-size: clamp(1.05rem, 1.3vw, 1.6rem) !important;
+        line-height: 1.25 !important;
+        color: #0d6efd !important;
     }
     .stTabs [data-baseweb="tab-list"] {
         gap: 8px;
