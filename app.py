@@ -22,10 +22,12 @@ from src.core.reservoir.analysis import (
     calculate_wellbore_storage,
     semilog_regression,
 )
-from src.core.reservoir.regimes import (
-    detect_frt_regime,
-    detect_storage_regime,
-)
+from src.core.reservoir.regimes import detect_storage_regime
+
+try:
+    from src.core.reservoir.regimes import detect_frt_regime
+except ImportError:
+    from src.core.reservoir.regimes import detect_iarf_regime as detect_frt_regime
 from src.io.demo_loader import load_reference_cenario_c
 from src.io.models import WellTestInputDataset
 
