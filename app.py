@@ -37,24 +37,26 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    /* Estilização dos Cards de Métricas para responsividade e ausência de reticências (...) */
+    /* Estilização dos Cards de Métricas: 100% Adaptável para Light e Dark Mode */
     [data-testid="stMetric"] {
-        background-color: #f8f9fa;
+        background-color: var(--secondary-background-color) !important;
         border-radius: 8px;
         padding: 12px 14px;
-        border-left: 4px solid #0d6efd;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+        border-left: 4px solid var(--primary-color) !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
         min-height: 105px;
         display: flex;
         flex-direction: column;
         justify-content: center;
+        transition: background-color 0.3s ease, border-color 0.3s ease;
     }
     [data-testid="stMetricLabel"] {
         white-space: normal !important;
         word-break: break-word !important;
         font-weight: 600 !important;
         font-size: 0.92rem !important;
-        color: #495057 !important;
+        color: var(--text-color) !important;
+        opacity: 0.85;
     }
     [data-testid="stMetricValue"], [data-testid="stMetricValue"] > div {
         white-space: normal !important;
@@ -64,7 +66,7 @@ st.markdown(
         overflow: visible !important;
         font-size: clamp(1.05rem, 1.3vw, 1.6rem) !important;
         line-height: 1.25 !important;
-        color: #0d6efd !important;
+        color: var(--text-color) !important;
     }
     .stTabs [data-baseweb="tab-list"] {
         gap: 8px;
@@ -312,7 +314,7 @@ elif result is not None and res_params is not None:
                 y=result.dp_u,
                 mode="lines+markers",
                 name="Δp_u Deconvolvida",
-                line=dict(color="#0d6efd", width=2.5),
+                line=dict(color="#3b82f6", width=2.5),
                 marker=dict(size=4),
             )
         )
@@ -324,7 +326,7 @@ elif result is not None and res_params is not None:
                 y=result.bourdet_derivative,
                 mode="lines+markers",
                 name="Derivada de Bourdet t·Δp_u'",
-                line=dict(color="#dc3545", width=2.5),
+                line=dict(color="#ef4444", width=2.5),
                 marker=dict(size=4),
             )
         )
@@ -337,21 +339,32 @@ elif result is not None and res_params is not None:
                     y=[regime_iarf.plateau_value, regime_iarf.plateau_value],
                     mode="lines",
                     name=f"Patamar IARF ({regime_iarf.plateau_value:.4f})",
-                    line=dict(color="#198754", width=3, dash="dash"),
+                    line=dict(color="#10b981", width=3, dash="dash"),
                 )
             )
 
-        fig_log.update_xaxes(type="log", title_text="Tempo t (horas)", gridcolor="#e9ecef")
-        fig_log.update_yaxes(type="log", title_text="Δp_u e Derivada [psi/(stb/d)]", gridcolor="#e9ecef")
+        fig_log.update_xaxes(
+            type="log",
+            title_text="Tempo t (horas)",
+            gridcolor="rgba(128, 128, 128, 0.2)",
+            zerolinecolor="rgba(128, 128, 128, 0.2)",
+        )
+        fig_log.update_yaxes(
+            type="log",
+            title_text="Δp_u e Derivada [psi/(stb/d)]",
+            gridcolor="rgba(128, 128, 128, 0.2)",
+            zerolinecolor="rgba(128, 128, 128, 0.2)",
+        )
         fig_log.update_layout(
             title="Gráfico Diagnóstico Log-Log Deconvolvido (Bourdet)",
             hovermode="x unified",
             height=580,
-            template="plotly_white",
-            legend=dict(yanchor="top", y=0.98, xanchor="left", x=0.02),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            legend=dict(yanchor="top", y=0.98, xanchor="left", x=0.02, bgcolor="rgba(128, 128, 128, 0.1)"),
         )
 
-        st.plotly_chart(fig_log, use_container_width=True)
+        st.plotly_chart(fig_log, use_container_width=True, theme="streamlit")
 
     # --------------------------------------------------------------------------
     # ABA 2: ANÁLISE SEMILOG
@@ -366,7 +379,7 @@ elif result is not None and res_params is not None:
                 y=result.dp_u,
                 mode="markers",
                 name="Dados Δp_u",
-                marker=dict(color="#0d6efd", size=5),
+                marker=dict(color="#3b82f6", size=5),
             )
         )
 
@@ -380,20 +393,30 @@ elif result is not None and res_params is not None:
                 y=y_line,
                 mode="lines",
                 name=f"Reta Semilog: Δp_u = {semilog_res.slope_mu:.4f}·log10(t) + {semilog_res.intercept_b:.4f} (R² = {semilog_res.r_squared*100:.1f}%)",
-                line=dict(color="#198754", width=2.5),
+                line=dict(color="#10b981", width=2.5),
             )
         )
 
-        fig_semi.update_xaxes(type="log", title_text="Tempo t (horas) [Escala Logarítmica]", gridcolor="#e9ecef")
-        fig_semi.update_yaxes(title_text="Pressão Unitária Δp_u [psi/(stb/d)]", gridcolor="#e9ecef")
+        fig_semi.update_xaxes(
+            type="log",
+            title_text="Tempo t (horas) [Escala Logarítmica]",
+            gridcolor="rgba(128, 128, 128, 0.2)",
+            zerolinecolor="rgba(128, 128, 128, 0.2)",
+        )
+        fig_semi.update_yaxes(
+            title_text="Pressão Unitária Δp_u [psi/(stb/d)]",
+            gridcolor="rgba(128, 128, 128, 0.2)",
+            zerolinecolor="rgba(128, 128, 128, 0.2)",
+        )
         fig_semi.update_layout(
             title="Análise Semilog Especializada de IARF (Semi-Log Plot)",
             height=580,
-            template="plotly_white",
-            legend=dict(yanchor="top", y=0.98, xanchor="left", x=0.02),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            legend=dict(yanchor="top", y=0.98, xanchor="left", x=0.02, bgcolor="rgba(128, 128, 128, 0.1)"),
         )
 
-        st.plotly_chart(fig_semi, use_container_width=True)
+        st.plotly_chart(fig_semi, use_container_width=True, theme="streamlit")
 
     # --------------------------------------------------------------------------
     # ABA 3: HISTÓRICO DE PRESSÃO E VAZÃO
@@ -408,7 +431,7 @@ elif result is not None and res_params is not None:
                 y=pwf_calc,
                 mode="lines+markers",
                 name="Pressão de Fundo Pwf (psia)",
-                line=dict(color="#0d6efd", width=2),
+                line=dict(color="#3b82f6", width=2),
                 marker=dict(size=4),
             ),
             secondary_y=False,
@@ -421,23 +444,39 @@ elif result is not None and res_params is not None:
                 y=result.q,
                 mode="lines+markers",
                 name="Vazão de Produção q (stb/d)",
-                line=dict(color="#fd7e14", width=2),
+                line=dict(color="#f97316", width=2),
                 marker=dict(size=4),
             ),
             secondary_y=True,
         )
 
-        fig_hist.update_xaxes(title_text="Tempo Decorrido t (horas)", gridcolor="#e9ecef")
-        fig_hist.update_yaxes(title_text="Pressão Pwf (psia)", secondary_y=False, gridcolor="#e9ecef")
-        fig_hist.update_yaxes(title_text="Vazão q (stb/d)", secondary_y=True)
+        fig_hist.update_xaxes(
+            title_text="Tempo Decorrido t (horas)",
+            gridcolor="rgba(128, 128, 128, 0.2)",
+            zerolinecolor="rgba(128, 128, 128, 0.2)",
+        )
+        fig_hist.update_yaxes(
+            title_text="Pressão Pwf (psia)",
+            secondary_y=False,
+            gridcolor="rgba(128, 128, 128, 0.2)",
+            zerolinecolor="rgba(128, 128, 128, 0.2)",
+        )
+        fig_hist.update_yaxes(
+            title_text="Vazão q (stb/d)",
+            secondary_y=True,
+            gridcolor="rgba(128, 128, 128, 0.1)",
+            zerolinecolor="rgba(128, 128, 128, 0.1)",
+        )
         fig_hist.update_layout(
             title="Histórico Cartesiano de Produção e Fechamento (Drawdown + Buildup)",
             height=580,
-            template="plotly_white",
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
             hovermode="x unified",
+            legend=dict(bgcolor="rgba(128, 128, 128, 0.1)"),
         )
 
-        st.plotly_chart(fig_hist, use_container_width=True)
+        st.plotly_chart(fig_hist, use_container_width=True, theme="streamlit")
 
     # --------------------------------------------------------------------------
     # ABA 4: TABELA COMPLETA & DOWNLOAD
