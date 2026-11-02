@@ -130,21 +130,25 @@ with st.sidebar:
         n_stehfest = st.slider("Parâmetro de Stehfest (N)", min_value=4, max_value=16, value=8, step=2)
         st.caption("Padrão N=8 recomendado pela literatura (SPE 36554).")
 
-        i3_choice = st.selectbox(
-            "Extrapolação Tardia (I3)",
-            ["log_linear", "linear"],
-            index=0,
-            format_func=lambda x: (
-                "Log-Linear com Função Gama (SPE 36554, Eq. 22 - Padrão)"
-                if x == "log_linear"
-                else "Solução 2 Linear (Roumboutsos & Stewart, SPE 18157)"
-            ),
-            help="Selecione o modelo matemático para a integral assintótica I3(s) no infinito.",
+        st.markdown("**Método de Extrapolação Tardia (I3):**")
+        use_i3_gamma = st.checkbox(
+            "Função Gama (SPE 36554, Eq. 22 - Padrão)",
+            value=True,
+            key="chk_i3_gamma",
+            help="Extrapolação assintótica log-linear ajustada via mínimos quadrados com função gama incompleta.",
         )
-        if i3_choice == "log_linear":
-            st.caption("Extrapolação assintótica log-linear ajustada via mínimos quadrados com função gama incompleta (Onur & Reynolds, SPE 36554, Eq. 22).")
-        else:
-            st.caption("Extrapolação linear por dois pontos no final do teste (Roumboutsos & Stewart, SPE 18157).")
+        use_i3_linear = st.checkbox(
+            "Solução Linear (Roumboutsos & Stewart, SPE 18157)",
+            value=False,
+            key="chk_i3_linear",
+            help="Extrapolação linear por dois pontos no final do teste.",
+        )
+
+        # Se nenhum estiver marcado, mantém Gama como padrão
+        if not use_i3_gamma and not use_i3_linear:
+            use_i3_gamma = True
+
+        primary_i3 = "log_linear" if use_i3_gamma else "linear"
 
     props = ReservoirProperties(h=h, mu=mu, bo=bo, phi=phi, ct=ct, rw=rw, pi=pi)
 
@@ -234,8 +238,18 @@ try:
         delta_p=dp_calc,
         q=q_calc,
         n_stehfest=n_stehfest,
-        i3_method=i3_choice,
+        i3_method=primary_i3,
     )
+
+    result_linear = None
+    if use_i3_gamma and use_i3_linear:
+        result_linear = deconvolve(
+            t=t_calc,
+            delta_p=dp_calc,
+            q=q_calc,
+            n_stehfest=n_stehfest,
+            i3_method="linear",
+        )
 
     # Identificação automática de regimes
     regime_frt_auto = detect_frt_regime(result.t, result.bourdet_derivative)
@@ -419,74 +433,107 @@ elif result is not None and regime_frt_auto is not None:
     # ABA 1: GRÁFICO DIAGNÓSTICO LOG-LOG (BOURDET)
     # --------------------------------------------------------------------------
     with tab_loglog:
-        col_chk, _ = st.columns([2.5, 1.5])
-        with col_chk:
-            show_compare_i3 = st.checkbox(
-                "🔍 Sobrepor método alternativo de I3 para comparação direta",
-                value=False,
-                key="show_compare_i3_toggle",
-                help="Sobrepõe no gráfico diagnótico a curva calculada com o outro método de extrapolação I3.",
+        col_unit, _ = st.columns([3.0, 1.0])
+        with col_unit:
+            unit_mode = st.radio(
+                "Escala do Gráfico Diagnóstico:",
+                options=[
+                    "Pressão Unitária Δp_u [psi/(stb/d)]",
+                    "Pressão Dimensional Δp [psi] (Escala da Planilha Excel)",
+                ],
+                index=0,
+                horizontal=True,
+                help="Alterne entre as grandezas unitárias e as dimensionais em psi (multiplicadas pela vazão inicial de referência).",
             )
 
-        alt_method = "linear" if i3_choice == "log_linear" else "log_linear"
-        alt_label = "Solução Linear" if alt_method == "linear" else "Função Gama"
-        curr_label = "Função Gama (Eq. 22)" if i3_choice == "log_linear" else "Solução Linear"
+        # Fator de escala para visualização dimensional (psi) idêntica à planilha Excel
+        q_ref = float(q_calc[0]) if len(q_calc) > 0 and q_calc[0] > 0 else 800.0
+        q_scale = q_ref if unit_mode.startswith("Pressão Dimensional") else 1.0
+        y_axis_title = "Δp e Derivada [psi]" if q_scale > 1.0 else "Δp_u e Derivada [psi/(stb/d)]"
 
         fig_log = go.Figure()
 
-        # Curva de Pressão Unitária Deconvolvida
-        fig_log.add_trace(
-            go.Scatter(
-                x=result.t,
-                y=result.dp_u,
-                mode="lines+markers",
-                name=f"Δp_u ({curr_label})",
-                line=dict(color="#3b82f6", width=2.5),
-                marker=dict(size=4),
+        # 1. Traço(s) da Função Gama (SPE 36554, Eq. 22)
+        if use_i3_gamma:
+            gama_dp_name = "Δp (Gama)" if q_scale > 1.0 else "Δp_u (Gama)"
+            gama_der_name = "Derivada (Gama)" if q_scale > 1.0 else "Derivada Bourdet (Gama)"
+            fig_log.add_trace(
+                go.Scatter(
+                    x=result.t,
+                    y=result.dp_u * q_scale,
+                    mode="lines+markers",
+                    name=gama_dp_name,
+                    line=dict(color="#3b82f6", width=2.5),
+                    marker=dict(size=4),
+                )
             )
-        )
-
-        # Curva da Derivada Diagnóstica de Bourdet
-        fig_log.add_trace(
-            go.Scatter(
-                x=result.t,
-                y=result.bourdet_derivative,
-                mode="lines+markers",
-                name=f"Derivada Bourdet ({curr_label})",
-                line=dict(color="#ef4444", width=2.5),
-                marker=dict(size=4),
+            fig_log.add_trace(
+                go.Scatter(
+                    x=result.t,
+                    y=result.bourdet_derivative * q_scale,
+                    mode="lines+markers",
+                    name=gama_der_name,
+                    line=dict(color="#ef4444", width=2.5),
+                    marker=dict(size=4),
+                )
             )
-        )
 
-        result_alt = None
-        if show_compare_i3:
-            try:
-                result_alt = deconvolve(
-                    t=t_calc,
-                    delta_p=dp_calc,
-                    q=q_calc,
-                    n_stehfest=n_stehfest,
-                    i3_method=alt_method,
+        # 2. Traço(s) da Solução Linear (SPE 18157)
+        if use_i3_linear:
+            lin_res = result_linear if (use_i3_gamma and result_linear is not None) else result
+            lin_dp_name = "Δp (Linear)" if q_scale > 1.0 else "Δp_u (Linear)"
+            lin_der_name = "Derivada (Linear)" if q_scale > 1.0 else "Derivada Bourdet (Linear)"
+
+            if use_i3_gamma:
+                # Quando ambos estão selecionados, exibe Linear em tracejado comparativo
+                fig_log.add_trace(
+                    go.Scatter(
+                        x=lin_res.t,
+                        y=lin_res.dp_u * q_scale,
+                        mode="lines",
+                        name=lin_dp_name,
+                        line=dict(color="#60a5fa", width=2.0, dash="dash"),
+                    )
                 )
                 fig_log.add_trace(
                     go.Scatter(
-                        x=result_alt.t,
-                        y=result_alt.bourdet_derivative,
+                        x=lin_res.t,
+                        y=lin_res.bourdet_derivative * q_scale,
                         mode="lines",
-                        name=f"Derivada Bourdet ({alt_label})",
-                        line=dict(color="#f59e0b", width=2.2, dash="dash"),
+                        name=lin_der_name,
+                        line=dict(color="#f59e0b", width=2.5, dash="dash"),
                     )
                 )
-            except Exception:
-                result_alt = None
+            else:
+                # Quando apenas Linear está selecionado, exibe como curva principal
+                fig_log.add_trace(
+                    go.Scatter(
+                        x=lin_res.t,
+                        y=lin_res.dp_u * q_scale,
+                        mode="lines+markers",
+                        name=lin_dp_name,
+                        line=dict(color="#3b82f6", width=2.5),
+                        marker=dict(size=4),
+                    )
+                )
+                fig_log.add_trace(
+                    go.Scatter(
+                        x=lin_res.t,
+                        y=lin_res.bourdet_derivative * q_scale,
+                        mode="lines+markers",
+                        name=lin_der_name,
+                        line=dict(color="#ef4444", width=2.5),
+                        marker=dict(size=4),
+                    )
+                )
 
         # Destaque do patamar de FRT
         fig_log.add_trace(
             go.Scatter(
                 x=[active_t_start, active_t_end],
-                y=[active_plateau, active_plateau],
+                y=[active_plateau * q_scale, active_plateau * q_scale],
                 mode="lines",
-                name=f"Patamar FRT ({active_plateau:.4f})",
+                name=f"Patamar FRT ({(active_plateau * q_scale):.4f})",
                 line=dict(color="#10b981", width=3, dash="dash"),
             )
         )
@@ -499,7 +546,7 @@ elif result is not None and regime_frt_auto is not None:
         )
         fig_log.update_yaxes(
             type="log",
-            title_text="Δp_u e Derivada [psi/(stb/d)]",
+            title_text=y_axis_title,
             gridcolor="rgba(128, 128, 128, 0.2)",
             zerolinecolor="rgba(128, 128, 128, 0.2)",
         )
@@ -513,35 +560,6 @@ elif result is not None and regime_frt_auto is not None:
         )
 
         st.plotly_chart(fig_log, use_container_width=True, theme="streamlit")
-
-        with st.expander("ℹ️ Entenda por que a mudança de I3 altera apenas a cauda final do gráfico"):
-            st.markdown(
-                r"""
-                **Fundamentação Físico-Matemática:**
-                * **Papel de $I_3$:** A integral assintótica $I_3(s) = \int_{t_N}^{\infty} e^{-st} f_{\text{ext}}(t) dt$ representa a extrapolação para além do último ponto medido no teste ($t > t_N$).
-                * **Amortecimento Exponencial:** Na inversão de Stehfest ($s_j = j \ln 2 / t$), o termo $e^{-s_j t_N} = \exp(-j \frac{t_N}{t} \ln 2)$ decai exponencialmente. Para tempos iniciais e intermediários ($t \ll t_N$), $s_j t_N \gg 1$, logo $e^{-s_j t_N} \approx 0$ ($< 10^{-15}$).
-                * **Domínio de $I_1$ e $I_2$:** O período de estocagem, a transição e todo o patamar de FRT são governados **100% por $I_1$ e $I_2$**, de modo que a escolha de $I_3$ tem **impacto zero** sobre a determinação de permeabilidade ($k$), skin ($s$) e estocagem ($C$).
-                * **Efeito no Final do Teste ($t \to t_N$):** A diferença entre a Função Gama e a Solução Linear atua exclusivamente nos últimos pontos ($t \approx 40$ a $48\text{ h}$), onde a derivada de Bourdet apresenta variação de **~12,5%** e a pressão unitária varia menos de **0,03%**.
-                """
-            )
-            if show_compare_i3 and result_alt is not None:
-                tail_n = min(8, len(result.t))
-                gama_res = result if i3_choice == "log_linear" else result_alt
-                linear_res = result_alt if i3_choice == "log_linear" else result
-                tail_df = pd.DataFrame({
-                    "Tempo t (h)": np.round(gama_res.t[-tail_n:], 2),
-                    "Δp_u Gama": np.round(gama_res.dp_u[-tail_n:], 5),
-                    "Δp_u Linear": np.round(linear_res.dp_u[-tail_n:], 5),
-                    "Derivada Gama": np.round(gama_res.bourdet_derivative[-tail_n:], 5),
-                    "Derivada Linear": np.round(linear_res.bourdet_derivative[-tail_n:], 5),
-                })
-                tail_df["Dif. Derivada (%)"] = np.round(
-                    np.abs(tail_df["Derivada Gama"] - tail_df["Derivada Linear"])
-                    / np.maximum(tail_df["Derivada Gama"], 1e-12)
-                    * 100.0,
-                    2,
-                )
-                st.dataframe(tail_df, use_container_width=True, hide_index=True)
 
     # --------------------------------------------------------------------------
     # ABA 2: ANÁLISE SEMILOG
