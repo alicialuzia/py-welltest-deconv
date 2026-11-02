@@ -111,6 +111,21 @@ if (
 ):
     st.session_state["test_data"] = get_default_df()
 
+# Inicializa chaves de sessão para os checkboxes de I3 garantindo que pelo menos um esteja ativo
+if "chk_i3_gamma" not in st.session_state:
+    st.session_state["chk_i3_gamma"] = True
+if "chk_i3_linear" not in st.session_state:
+    st.session_state["chk_i3_linear"] = False
+
+
+def enforce_i3_at_least_one(toggled_key: str) -> None:
+    """Garante que pelo menos um dos métodos de extrapolação I3 permaneça ativo."""
+    gamma_active = st.session_state.get("chk_i3_gamma", False)
+    linear_active = st.session_state.get("chk_i3_linear", False)
+    if not gamma_active and not linear_active:
+        st.session_state[toggled_key] = True
+        st.toast("⚠️ Pelo menos um método de cálculo de I3 deve permanecer selecionado.", icon="⚠️")
+
 # ==============================================================================
 # BARRA LATERAL: PARÂMETROS E CONFIGURAÇÕES
 # ==============================================================================
@@ -133,20 +148,25 @@ with st.sidebar:
         st.markdown("**Método de Extrapolação Tardia (I3):**")
         use_i3_gamma = st.checkbox(
             "Função Gama (SPE 36554, Eq. 22 - Padrão)",
-            value=True,
+            value=st.session_state["chk_i3_gamma"],
             key="chk_i3_gamma",
-            help="Extrapolação assintótica log-linear ajustada via mínimos quadrados com função gama incompleta.",
+            on_change=enforce_i3_at_least_one,
+            args=("chk_i3_gamma",),
+            help="Extrapolação assintótica log-linear ajustada com função gama incompleta superior.",
         )
         use_i3_linear = st.checkbox(
             "Solução Linear (Roumboutsos & Stewart, SPE 18157)",
-            value=False,
+            value=st.session_state["chk_i3_linear"],
             key="chk_i3_linear",
+            on_change=enforce_i3_at_least_one,
+            args=("chk_i3_linear",),
             help="Extrapolação linear por dois pontos no final do teste.",
         )
 
-        # Se nenhum estiver marcado, mantém Gama como padrão
+        # Garantia síncrona de que pelo menos um método de I3 está ativo
         if not use_i3_gamma and not use_i3_linear:
             use_i3_gamma = True
+            st.session_state["chk_i3_gamma"] = True
 
         primary_i3 = "log_linear" if use_i3_gamma else "linear"
 
@@ -433,7 +453,7 @@ elif result is not None and regime_frt_auto is not None:
     # ABA 1: GRÁFICO DIAGNÓSTICO LOG-LOG (BOURDET)
     # --------------------------------------------------------------------------
     with tab_loglog:
-        col_unit, _ = st.columns([3.0, 1.0])
+        col_unit, col_zoom = st.columns([2.6, 1.4])
         with col_unit:
             unit_mode = st.radio(
                 "Escala do Gráfico Diagnóstico:",
@@ -444,6 +464,13 @@ elif result is not None and regime_frt_auto is not None:
                 index=0,
                 horizontal=True,
                 help="Alterne entre as grandezas unitárias e as dimensionais em psi (multiplicadas pela vazão inicial de referência).",
+            )
+        with col_zoom:
+            focus_tail = st.checkbox(
+                "🔍 Zoom na Região de Divergência (t ≥ 10 h)",
+                value=False,
+                key="chk_focus_divergence",
+                help="Dá zoom na cauda tardia do teste (t de 10h a 48h) para evidenciar com nitidez a divergência entre a Função Gama e a Solução Linear.",
             )
 
         # Fator de escala para visualização dimensional (psi) idêntica à planilha Excel
@@ -456,7 +483,7 @@ elif result is not None and regime_frt_auto is not None:
         # 1. Traço(s) da Função Gama (SPE 36554, Eq. 22)
         if use_i3_gamma:
             gama_dp_name = "Δp (Gama)" if q_scale > 1.0 else "Δp_u (Gama)"
-            gama_der_name = "Derivada (Gama)" if q_scale > 1.0 else "Derivada Bourdet (Gama)"
+            gama_der_name = "Derivada (Gama, Eq. 22)" if q_scale > 1.0 else "Derivada Bourdet (Gama, Eq. 22)"
             fig_log.add_trace(
                 go.Scatter(
                     x=result.t,
@@ -473,8 +500,8 @@ elif result is not None and regime_frt_auto is not None:
                     y=result.bourdet_derivative * q_scale,
                     mode="lines+markers",
                     name=gama_der_name,
-                    line=dict(color="#ef4444", width=2.5),
-                    marker=dict(size=4),
+                    line=dict(color="#dc2626", width=2.8),
+                    marker=dict(symbol="circle", size=5, color="#dc2626"),
                 )
             )
 
@@ -482,10 +509,10 @@ elif result is not None and regime_frt_auto is not None:
         if use_i3_linear:
             lin_res = result_linear if (use_i3_gamma and result_linear is not None) else result
             lin_dp_name = "Δp (Linear)" if q_scale > 1.0 else "Δp_u (Linear)"
-            lin_der_name = "Derivada (Linear)" if q_scale > 1.0 else "Derivada Bourdet (Linear)"
+            lin_der_name = "Derivada (Linear, SPE 18157)" if q_scale > 1.0 else "Derivada Bourdet (Linear, SPE 18157)"
 
             if use_i3_gamma:
-                # Quando ambos estão selecionados, exibe Linear em tracejado comparativo
+                # Quando ambos estão selecionados, exibe Linear em tracejado com marcadores diferenciados
                 fig_log.add_trace(
                     go.Scatter(
                         x=lin_res.t,
@@ -499,9 +526,10 @@ elif result is not None and regime_frt_auto is not None:
                     go.Scatter(
                         x=lin_res.t,
                         y=lin_res.bourdet_derivative * q_scale,
-                        mode="lines",
+                        mode="lines+markers",
                         name=lin_der_name,
-                        line=dict(color="#f59e0b", width=2.5, dash="dash"),
+                        line=dict(color="#f59e0b", width=2.8, dash="dash"),
+                        marker=dict(symbol="diamond", size=5, color="#f59e0b"),
                     )
                 )
             else:
@@ -522,7 +550,7 @@ elif result is not None and regime_frt_auto is not None:
                         y=lin_res.bourdet_derivative * q_scale,
                         mode="lines+markers",
                         name=lin_der_name,
-                        line=dict(color="#ef4444", width=2.5),
+                        line=dict(color="#dc2626", width=2.8),
                         marker=dict(size=4),
                     )
                 )
@@ -538,6 +566,37 @@ elif result is not None and regime_frt_auto is not None:
             )
         )
 
+        # Balão explicativo apontando diretamente para a divergência na cauda quando ambos estão ativos
+        y_gama_end = float(result.bourdet_derivative[-1] * q_scale)
+        y_linear_end = float(result_linear.bourdet_derivative[-1] * q_scale) if (use_i3_gamma and use_i3_linear and result_linear is not None) else y_gama_end
+        diff_end = abs(y_gama_end - y_linear_end)
+        diff_pct = (diff_end / max(y_gama_end, 1e-12)) * 100.0
+        u_name = "psi" if q_scale > 1.0 else "psi/(stb/d)"
+
+        if use_i3_gamma and use_i3_linear and result_linear is not None:
+            fig_log.add_annotation(
+                x=float(result.t[-1]),
+                y=y_gama_end,
+                text=(
+                    f"<b>Diferença em t=48h:</b><br>"
+                    f"• Gama: <b>{y_gama_end:.4f} {u_name}</b> (plano)<br>"
+                    f"• Linear: <b>{y_linear_end:.4f} {u_name}</b> (queda)<br>"
+                    f"• Δ = <b>{diff_end:.4f} {u_name}</b> ({diff_pct:.1f}%)"
+                ),
+                showarrow=True,
+                arrowhead=2,
+                arrowsize=1.2,
+                arrowwidth=1.5,
+                arrowcolor="#f59e0b",
+                ax=-95,
+                ay=-45,
+                bgcolor="rgba(15, 23, 42, 0.88)",
+                bordercolor="#f59e0b",
+                borderwidth=1.5,
+                borderpad=6,
+                font=dict(color="#f8fafc", size=11),
+            )
+
         fig_log.update_xaxes(
             type="log",
             title_text="Tempo t (horas)",
@@ -550,6 +609,14 @@ elif result is not None and regime_frt_auto is not None:
             gridcolor="rgba(128, 128, 128, 0.2)",
             zerolinecolor="rgba(128, 128, 128, 0.2)",
         )
+
+        if focus_tail:
+            fig_log.update_xaxes(range=[np.log10(10.0), np.log10(52.0)])
+            if q_scale > 1.0:
+                fig_log.update_yaxes(range=[np.log10(15.0), np.log10(45.0)])
+            else:
+                fig_log.update_yaxes(range=[np.log10(0.018), np.log10(0.055)])
+
         fig_log.update_layout(
             title="Gráfico Diagnóstico Log-Log Deconvolvido (Bourdet)",
             hovermode="x unified",
@@ -560,6 +627,15 @@ elif result is not None and regime_frt_auto is not None:
         )
 
         st.plotly_chart(fig_log, use_container_width=True, theme="streamlit")
+
+        if use_i3_gamma and use_i3_linear and result_linear is not None:
+            st.info(
+                f"🎯 **Comparação Simultânea de I3 Ativa:** "
+                f"**Função Gama** = `{y_gama_end:.4f} {u_name}` (patamar horizontal perfeitamente estável, Imagem 2) vs. "
+                f"**Solução Linear** = `{y_linear_end:.4f} {u_name}` (curvatura descendente, Imagem 1) | "
+                f"Diferença de **{diff_end:.4f} {u_name}** ({diff_pct:.1f}%).",
+                icon="📊",
+            )
 
     # --------------------------------------------------------------------------
     # ABA 2: ANÁLISE SEMILOG
