@@ -73,7 +73,7 @@ def deconvolve(
     delta_p: npt.NDArray[np.float64],
     q: npt.NDArray[np.float64],
     n_stehfest: int = 8,
-    i3_method: str = "linear",
+    i3_method: str = "log_linear",
 ) -> DeconvolutionResult:
     r"""Executa a deconvolução de Duhamel completa no espaço de Laplace com inversão de Stehfest.
 
@@ -90,7 +90,7 @@ def deconvolve(
         delta_p: Vetor de queda de pressão $\Delta p(t) = p_i - p_{wf}(t)$.
         q: Vetor de vazões de produção $q(t)$ (stb/d).
         n_stehfest: Ordem de inversão de Stehfest (padrão $N=8$).
-        i3_method: Método da cauda tardia ("linear" para Roumboutsos & Stewart).
+        i3_method: Método da cauda tardia ("log_linear" para Eq. 22 com gama [padrão], ou "linear" para Roumboutsos & Stewart).
 
     Returns:
         Instância de `DeconvolutionResult` com os vetores deconvolvidos.

@@ -67,11 +67,83 @@ def load_reference_cenario_c(
     return df
 
 
-def get_golden_benchmarks() -> dict[int, dict[str, Any]]:
+def get_golden_benchmarks(i3_method: str = "log_linear") -> dict[int, dict[str, Any]]:
     r"""Retorna a matriz de benchmarks exatos extraídos da planilha validada (Cenário C).
+
+    Suporta os dois métodos de cauda tardia:
+    - "log_linear": Planilha `v2 - Aplicação Laplace (4) - Cenário C - com Gamma.xlsm` (SPE 36554, Eq. 22 - padrão).
+    - "linear": Planilha clássica com extrapolação linear (SPE 18157).
 
     Utilizada na suíte de testes de regressão do pytest (`tests/test_golden_dataset.py`).
     """
+    method = i3_method.lower().strip()
+    if method in ("log_linear", "loglinear", "gamma", "gama"):
+        return {
+            6: {
+                "descricao": "Início do Teste",
+                "tempo_h": 0.00096,
+                "delta_p_psi": 3.80,
+                "vazao_stb_d": 800.0,
+                "dp_u_target": 0.00477,
+                "bourdet_target": 0.00470,
+                "tol": 0.010,  # 1.0% (tolerância de contorno precoce)
+            },
+            16: {
+                "descricao": "Pico Hump (Estocagem)",
+                "tempo_h": 0.12147,
+                "delta_p_psi": 293.65,
+                "vazao_stb_d": 800.0,
+                "dp_u_target": 0.36373,
+                "bourdet_target": 0.20866,
+                "tol": 0.005,  # 0.5%
+            },
+            26: {
+                "descricao": "Início do FRT",
+                "tempo_h": 3.60256,
+                "delta_p_psi": 556.07,
+                "vazao_stb_d": 800.0,
+                "dp_u_target": 0.69502,
+                "bourdet_target": 0.03642,
+                "tol": 0.005,  # 0.5%
+            },
+            68: {
+                "descricao": "Fim do Drawdown",
+                "tempo_h": 23.7626,
+                "delta_p_psi": 607.25,
+                "vazao_stb_d": 800.0,
+                "dp_u_target": 0.76362,
+                "bourdet_target": 0.03593,
+                "tol": 0.005,  # 0.5%
+            },
+            69: {
+                "descricao": "Fechamento (Início Buildup)",
+                "tempo_h": 24.0002,
+                "delta_p_psi": 606.56,
+                "vazao_stb_d": 0.0,
+                "dp_u_target": 0.76394,
+                "bourdet_target": 0.03572,
+                "tol": 0.005,  # 0.5%
+            },
+            100: {
+                "descricao": "Buildup Deconvolvido",
+                "tempo_h": 32.5226,
+                "delta_p_psi": 35.80,
+                "vazao_stb_d": 0.0,
+                "dp_u_target": 0.77359,
+                "bourdet_target": 0.03150,
+                "tol": 0.005,  # 0.5%
+            },
+            133: {
+                "descricao": "Final do Teste (48h - Gama)",
+                "tempo_h": 48.0000,
+                "delta_p_psi": 18.30,
+                "vazao_stb_d": 0.0,
+                "dp_u_target": 0.78604,
+                "bourdet_target": 0.03094,
+                "tol": 0.005,  # 0.5%
+            },
+        }
+
     return {
         6: {
             "descricao": "Início do Teste",
@@ -80,7 +152,7 @@ def get_golden_benchmarks() -> dict[int, dict[str, Any]]:
             "vazao_stb_d": 800.0,
             "dp_u_target": 0.00478,
             "bourdet_target": 0.00470,
-            "tol": 0.010,  # 1.0% (tolerância de contorno precoce)
+            "tol": 0.010,  # 1.0%
         },
         16: {
             "descricao": "Pico Hump (Estocagem)",
@@ -92,7 +164,7 @@ def get_golden_benchmarks() -> dict[int, dict[str, Any]]:
             "tol": 0.005,  # 0.5%
         },
         26: {
-            "descricao": "Início do IARF",
+            "descricao": "Início do FRT",
             "tempo_h": 3.60256,
             "delta_p_psi": 556.07,
             "vazao_stb_d": 800.0,
@@ -128,7 +200,7 @@ def get_golden_benchmarks() -> dict[int, dict[str, Any]]:
             "tol": 0.005,  # 0.5%
         },
         133: {
-            "descricao": "Final do Teste (48h)",
+            "descricao": "Final do Teste (48h - Linear)",
             "tempo_h": 48.0000,
             "delta_p_psi": 18.30,
             "vazao_stb_d": 0.0,

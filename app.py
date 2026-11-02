@@ -130,8 +130,21 @@ with st.sidebar:
         n_stehfest = st.slider("Parâmetro de Stehfest (N)", min_value=4, max_value=16, value=8, step=2)
         st.caption("Padrão N=8 recomendado pela literatura (SPE 36554).")
 
-        i3_choice = st.selectbox("Extrapolação Tardia (I3)", ["linear"], format_func=lambda x: "Solução 2 Linear (Roumboutsos & Stewart)")
-        st.caption("Imune a erros numéricos para qualquer declínio de pressão.")
+        i3_choice = st.selectbox(
+            "Extrapolação Tardia (I3)",
+            ["log_linear", "linear"],
+            index=0,
+            format_func=lambda x: (
+                "Log-Linear com Função Gama (SPE 36554, Eq. 22 - Padrão)"
+                if x == "log_linear"
+                else "Solução 2 Linear (Roumboutsos & Stewart, SPE 18157)"
+            ),
+            help="Selecione o modelo matemático para a integral assintótica I3(s) no infinito.",
+        )
+        if i3_choice == "log_linear":
+            st.caption("Extrapolação assintótica log-linear ajustada via mínimos quadrados com função gama incompleta (Onur & Reynolds, SPE 36554, Eq. 22).")
+        else:
+            st.caption("Extrapolação linear por dois pontos no final do teste (Roumboutsos & Stewart, SPE 18157).")
 
     props = ReservoirProperties(h=h, mu=mu, bo=bo, phi=phi, ct=ct, rw=rw, pi=pi)
 

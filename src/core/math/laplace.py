@@ -10,7 +10,17 @@ from typing import overload
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import gamma, gammainc
+from scipy.special import exp1, gamma, gammainc, gammaincc
+
+__all__ = [
+    "calculate_i1",
+    "calculate_i2",
+    "calculate_i3_linear",
+    "calculate_i3_log_linear",
+    "calculate_i3_loglinear",
+    "numerical_laplace",
+    "upper_incomplete_gamma",
+]
 
 
 def calculate_i1(
@@ -152,6 +162,145 @@ def calculate_i2(
     return result
 
 
+def upper_incomplete_gamma(
+    a: float,
+    x: float | npt.NDArray[np.float64],
+) -> float | npt.NDArray[np.float64]:
+    r"""Calcula a função gama incompleta superior $\Gamma(a, x) = \int_x^\infty t^{a-1} e^{-t} dt$.
+
+    Suporta $x > 0$ e qualquer $a \in \mathbb{R}$ (incluindo $a \le 0$), necessária para
+    a equação log-linear (22) do artigo SPE 36554 (Mustafa Onur & A. C. Reynolds, 1998, p. 270).
+
+    Para $a > 0$:
+    .. math::
+        \Gamma(a, x) = \Gamma(a) \cdot Q(a, x) = \text{gamma}(a) \cdot \text{gammaincc}(a, x)
+
+    Para $a = 0$:
+    .. math::
+        \Gamma(0, x) = E_1(x) = \int_x^\infty \frac{e^{-t}}{t} dt = \text{exp1}(x)
+
+    Para $a < 0$, aplica a relação de recorrência exata da função gama:
+    .. math::
+        \Gamma(a, x) = \frac{\Gamma(a+1, x) - x^a e^{-x}}{a}
+
+    Args:
+        a: Parâmetro de forma da função gama (qualquer número real).
+        x: Limite inferior de integração ($x \ge 0$).
+
+    Returns:
+        Valor de $\Gamma(a, x)$ (escalar ou array correspondente ao formato de x).
+    """
+    x_arr = np.asarray(x, dtype=np.float64)
+    is_scalar = np.isscalar(x)
+
+    # Proteção de underflow para x grande (x > 700 => e^(-x) underflows em float64)
+    x_safe = np.where(x_arr > 700.0, 700.0, np.maximum(x_arr, 0.0))
+
+    if a > 0.0:
+        res = gammaincc(a, x_safe) * gamma(a)
+    elif abs(a) < 1e-15:
+        res = exp1(x_safe)
+    else:
+        # Translação inteira de a até o intervalo [0, 1)
+        k = int(np.ceil(-a))
+        a_target = a + k
+        if abs(a_target) < 1e-15:
+            curr = exp1(x_safe)
+        else:
+            curr = gammaincc(a_target, x_safe) * gamma(a_target)
+
+        exp_neg_x = np.exp(-x_safe)
+        for j in range(k, 0, -1):
+            z_minus_1 = a + j - 1.0
+            term = np.exp(z_minus_1 * np.log(np.maximum(x_safe, 1e-300))) * exp_neg_x
+            curr = (curr - term) / z_minus_1
+        res = curr
+
+    # Máscara de underflow para x > 700 e casos limite x <= 0
+    res = np.where(
+        (x_arr > 700.0) | (x_arr <= 0.0),
+        np.where(x_arr <= 0.0, gamma(a) if a > 0.0 else np.nan, 0.0),
+        res,
+    )
+    res = np.where(np.isnan(res) & (x_arr > 700.0), 0.0, res)
+
+    if is_scalar:
+        return float(res)
+    return res
+
+
+def calculate_i3_loglinear(
+    t: npt.NDArray[np.float64],
+    f: npt.NDArray[np.float64],
+    s: float | npt.NDArray[np.float64],
+    n_points_tail: int = 5,
+) -> float | npt.NDArray[np.float64]:
+    r"""Calcula a cauda assintótica tardia $I_3(s)$ via extrapolação log-linear (SPE 36554, Eq. 21-22).
+
+    Implementa a solução log-linear com função gama de Mustafa Onur & A. C. Reynolds (1998, p. 270, Eq. 21-22):
+    .. math::
+        \ln[f_{\text{ext}}(t)] = b \ln(t) + \ln(a) \quad \text{para } t \ge t_N \quad \text{(Eq. 21)}
+        I_3(s) = \frac{a}{s^{b+1}} \Gamma(b+1, \, s t_N) \quad \text{(Eq. 22)}
+
+    onde os coeficientes $a$ e $b$ são obtidos por regressão linear de mínimos quadrados
+    sobre os últimos pontos do teste $(\ln t_i, \ln f_i)$ no intervalo $[t_{N-4}, t_N]$.
+
+    Args:
+        t: Array de tempos amostrados de $t_1$ a $t_N$.
+        f: Array de valores amostrados da função $f_1$ a $f_N$.
+        s: Variável da transformada de Laplace (escalar ou array).
+        n_points_tail: Quantidade de pontos finais para regressão (padrão 5, conforme artigo e planilha).
+
+    Returns:
+        Valor(es) de $I_3(s)$.
+    """
+    t_arr = np.asarray(t, dtype=np.float64)
+    f_arr = np.asarray(f, dtype=np.float64)
+    s_arr = np.asarray(s, dtype=np.float64)
+    is_scalar = np.isscalar(s)
+
+    n_tail = min(len(t_arr), n_points_tail)
+    t_tail = t_arr[-n_tail:]
+    f_tail = f_arr[-n_tail:]
+    t_n = float(t_arr[-1])
+
+    # Se todos os pontos finais forem nulos ou negativos (ex: vazão no fechamento/buildup)
+    if np.all(f_tail <= 0.0):
+        return 0.0 if is_scalar else np.zeros_like(s_arr)
+
+    # Filtrar pontos positivos
+    pos_mask = (f_tail > 0.0) & (t_tail > 0.0)
+    if np.count_nonzero(pos_mask) < 2:
+        f_n = float(f_arr[-1])
+        if f_n > 0.0:
+            res = (f_n / s_arr) * np.exp(-s_arr * t_n)
+            return float(res) if is_scalar else res
+        return 0.0 if is_scalar else np.zeros_like(s_arr)
+
+    x_log = np.log(t_tail[pos_mask])
+    y_log = np.log(f_tail[pos_mask])
+
+    slope, intercept = np.polyfit(x_log, y_log, 1)
+    b = float(slope)
+    a = float(np.exp(intercept))
+
+    alpha = b + 1.0
+    x_val = s_arr * t_n
+
+    # I3(s) = (a / s^(b+1)) * Gamma(b+1, s * t_N)
+    gamma_part = upper_incomplete_gamma(alpha, x_val)
+    result = (a / (s_arr ** alpha)) * gamma_part
+    result = np.where(np.isnan(result) | (x_val > 700.0), 0.0, result)
+
+    if is_scalar:
+        return float(result)
+    return result
+
+
+# Alias para maior comodidade e compatibilidade de nomenclatura
+calculate_i3_log_linear = calculate_i3_loglinear
+
+
 def calculate_i3_linear(
     t_prev: float,
     f_prev: float,
@@ -197,7 +346,7 @@ def numerical_laplace(
     t: npt.NDArray[np.float64],
     f: npt.NDArray[np.float64],
     s: float,
-    i3_method: str = "linear",
+    i3_method: str = "log_linear",
 ) -> float: ...
 
 
@@ -206,7 +355,7 @@ def numerical_laplace(
     t: npt.NDArray[np.float64],
     f: npt.NDArray[np.float64],
     s: npt.NDArray[np.float64],
-    i3_method: str = "linear",
+    i3_method: str = "log_linear",
 ) -> npt.NDArray[np.float64]: ...
 
 
@@ -214,7 +363,7 @@ def numerical_laplace(
     t: npt.NDArray[np.float64],
     f: npt.NDArray[np.float64],
     s: float | npt.NDArray[np.float64],
-    i3_method: str = "linear",
+    i3_method: str = "log_linear",
 ) -> float | npt.NDArray[np.float64]:
     r"""Executa a Transformada Numérica de Laplace completa $\bar{f}(s) = I_1(s) + I_2(s) + I_3(s)$.
 
@@ -222,7 +371,7 @@ def numerical_laplace(
         t: Vetor de tempos amostrados (ordenado crescente).
         f: Vetor de valores amostrados da função.
         s: Ponto(s) no espaço de Laplace em que a transformada será calculada.
-        i3_method: Método de cauda tardia ("linear" para a Solução 2 robusta).
+        i3_method: Método de cauda tardia ("log_linear" para Eq. 22 com gama [padrão] ou "linear" para Roumboutsos & Stewart).
 
     Returns:
         Valor(es) de $\bar{f}(s)$ correspondente(s).
@@ -244,9 +393,18 @@ def numerical_laplace(
     i2 = calculate_i2(t_arr, f_arr, s_arr)
 
     # 3. Integral tardia I3(s)
-    t_prev, f_prev = t_arr[-2], f_arr[-2]
-    t_n, f_n = t_arr[-1], f_arr[-1]
-    i3 = calculate_i3_linear(t_prev, f_prev, t_n, f_n, s_arr)
+    method = i3_method.lower().strip()
+    if method in ("log_linear", "loglinear", "gamma", "gama", "log_linear_gamma", "eq22", "eq_22"):
+        i3 = calculate_i3_loglinear(t_arr, f_arr, s_arr)
+    elif method in ("linear", "roumboutsos_stewart"):
+        t_prev, f_prev = t_arr[-2], f_arr[-2]
+        t_n, f_n = t_arr[-1], f_arr[-1]
+        i3 = calculate_i3_linear(t_prev, f_prev, t_n, f_n, s_arr)
+    else:
+        raise ValueError(
+            f"Método de cauda tardia I3 '{i3_method}' não reconhecido. "
+            f"Opções disponíveis: 'log_linear' (Eq. 22 com gama - padrão) ou 'linear' (Roumboutsos & Stewart)."
+        )
 
     total = i1 + i2 + i3
 
